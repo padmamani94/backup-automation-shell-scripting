@@ -1,0 +1,242 @@
+#!/bin/bash
+
+	#####################################################################
+	# Script Name : backup_automation.sh
+	# Purpose     : Automated Backup Framework
+	# Author      : DevOps Team
+	#####################################################################
+
+	#####################################################################
+	# EXIT IMMEDIATELY IF COMMAND FAILS
+	#####################################################################
+
+	set -e
+
+	#####################################################################
+	# VARIABLES
+	#####################################################################
+
+	# Timestamp
+	DATE=$(date +"%Y-%m-%d_%H-%M-%S")
+
+	# Backup root directory
+	BACKUP_ROOT="$HOME/backups"
+
+	# Backup filename
+	BACKUP_FILE="server_backup_$DATE.tar.gz"
+
+	# Full backup path
+	BACKUP_PATH="$BACKUP_ROOT/$BACKUP_FILE"
+
+	# Log file
+	LOG_FILE="$BACKUP_ROOT/backup.log"
+
+	# Retention count
+	RETENTION_COUNT=7
+
+	# AWS S3 bucket name
+	S3_BUCKET="s3://your-backup-bucket"
+
+	#####################################################################
+	# PRACTICE LAB DIRECTORIES
+	#
+	# Replace with real paths later:
+	#
+	# /etc
+	# /etc/nginx
+	# /opt/app/config
+	#####################################################################
+
+	SOURCE_DIRECTORIES=(
+		"$HOME/backup_lab/etc"
+		"$HOME/backup_lab/nginx"
+		"$HOME/backup_lab/app_configs"
+	)
+
+	#####################################################################
+	# CREATE BACKUP DIRECTORY
+	#####################################################################
+
+	mkdir -p "$BACKUP_ROOT"
+
+	#####################################################################
+	# LOGGING FUNCTION
+	#####################################################################
+
+	log_message() {
+
+		MESSAGE=$1
+
+		echo "$(date '+%Y-%m-%d %H:%M:%S') : $MESSAGE" | tee -a "$LOG_FILE"
+
+	}
+
+	#####################################################################
+	# ERROR HANDLER
+	#####################################################################
+
+	handle_error() {
+
+		ERROR_MESSAGE=$1
+
+		log_message "ERROR: $ERROR_MESSAGE"
+
+		exit 1
+
+	}
+
+	#####################################################################
+	# START BACKUP
+	#####################################################################
+
+	start_backup() {
+
+		log_message "================================================"
+
+		log_message "BACKUP PROCESS STARTED"
+
+		log_message "================================================"
+
+		#################################################################
+		# Verify source directories exist
+		#################################################################
+
+		for DIR in "${SOURCE_DIRECTORIES[@]}"
+		do
+
+			if [ ! -d "$DIR" ]; then
+
+				handle_error "Directory does not exist: $DIR"
+
+			fi
+
+		done
+
+		#################################################################
+		# Create compressed tar archive
+		#################################################################
+
+		log_message "Creating Backup Archive..."
+
+		tar -czf "$BACKUP_PATH" "${SOURCE_DIRECTORIES[@]}"
+
+		#################################################################
+		# Verify archive creation
+		#################################################################
+
+		if [ -f "$BACKUP_PATH" ]; then
+
+			log_message "Backup Archive Created Successfully"
+
+			log_message "Backup File: $BACKUP_PATH"
+
+		else
+
+			handle_error "Backup archive creation failed"
+
+		fi
+
+	}
+
+	#####################################################################
+	# UPLOAD TO AWS S3
+	#####################################################################
+
+	upload_to_s3() {
+
+		log_message "Uploading Backup to AWS S3..."
+
+		#################################################################
+		# Upload using AWS CLI
+		#################################################################
+
+		aws s3 cp "$BACKUP_PATH" "$S3_BUCKET/"
+
+		#################################################################
+		# Check upload status
+		#################################################################
+
+		if [ $? -eq 0 ]; then
+
+			log_message "Backup Uploaded Successfully to S3"
+
+		else
+
+			handle_error "S3 Upload Failed"
+
+		fi
+
+	}
+
+	#####################################################################
+	# CLEAN OLD BACKUPS
+	#####################################################################
+
+	cleanup_old_backups() {
+
+		log_message "Cleaning Old Backups..."
+
+		#################################################################
+		# Keep only latest 7 backups
+		#################################################################
+
+		cd "$BACKUP_ROOT"
+
+		ls -tp *.tar.gz 2>/dev/null | grep -v '/$' | tail -n +$((RETENTION_COUNT + 1)) | while read FILE
+		do
+
+			log_message "Deleting Old Backup: $FILE"
+
+			rm -f "$FILE"
+
+		done
+
+	}
+
+	#####################################################################
+	# DISPLAY BACKUP SUMMARY
+	#####################################################################
+
+	show_summary() {
+
+		log_message "================================================"
+
+		log_message "BACKUP PROCESS COMPLETED SUCCESSFULLY"
+
+		log_message "================================================"
+
+		log_message "Backup Location: $BACKUP_PATH"
+
+		log_message "Backup Size: $(du -sh "$BACKUP_PATH" | awk '{print $1}')"
+
+	}
+
+	#####################################################################
+	# MAIN FUNCTION
+	#####################################################################
+
+	main() {
+
+		start_backup
+
+		upload_to_s3
+
+		cleanup_old_backups
+
+		show_summary
+
+	}
+
+	#####################################################################
+	# EXECUTE MAIN FUNCTION
+	#####################################################################
+
+	main
+
+	#####################################################################
+	# EXIT SUCCESS
+	#####################################################################
+
+	exit 0
+	
+========================================================================================================
